@@ -1,0 +1,13 @@
+@import './styles/shell.css';
+@import './styles/toolbar.css';
+@import './styles/native-chrome.css';
+@import './styles/chrome-settings.css';
+@import './styles/palette.css';
+@import './styles/motion-preferences.css';
+@import './styles/theme-overrides.css';
+@import './styles/settings.css';
+@import './styles/bookmarks.css';
+@import './styles/downloads.css';
+@import './styles/history.css';
+@import './styles/internal-pages.css';
+@import './styles/privacy-pages.css';
