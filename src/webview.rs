@@ -212,11 +212,18 @@ pub(super) fn build_view(
                     match command {
                         bridge::BrowserCommand::Navigate { url } => {
                             if allowed_navigation(&url) {
-                                with_active(&app_for_ipc, |tab| {
-                                    if let Some(view) = tab.view.as_ref() {
-                                        let _ = view.load_url(&url);
-                                    }
-                                });
+                                let view = {
+                                    let app = app_for_ipc.borrow();
+                                    app.active_id
+                                        .and_then(|id| {
+                                            app.tabs.iter().find(|tab| tab.id == id)
+                                        })
+                                        .and_then(|tab| tab.view.as_ref())
+                                        .map(|view| view.webview().clone())
+                                };
+                                if let Some(view) = view {
+                                    let _ = view.load_uri(&url);
+                                }
                             }
                         }
                         bridge::BrowserCommand::CreateTab { url } => {
@@ -226,9 +233,19 @@ pub(super) fn build_view(
                         bridge::BrowserCommand::TogglePinned { id } => toggle_tab_pinned(&app_for_ipc, id),
                         bridge::BrowserCommand::SetTabGroup { id, name } => set_tab_group(&app_for_ipc, id, name),
                         bridge::BrowserCommand::ActivateTab { id } => switch_tab(&app_for_ipc, id),
-                        bridge::BrowserCommand::Reload { id } => with_tab(&app_for_ipc, id, |tab| {
-                            if let Some(view) = tab.view.as_ref() { let _ = view.reload(); }
-                        }),
+                        bridge::BrowserCommand::Reload { id } => {
+                            let view = {
+                                let app = app_for_ipc.borrow();
+                                app.tabs
+                                    .iter()
+                                    .find(|tab| tab.id == id)
+                                    .and_then(|tab| tab.view.as_ref())
+                                    .map(|view| view.webview().clone())
+                            };
+                            if let Some(view) = view {
+                                let _ = view.reload();
+                            }
+                        }
                         bridge::BrowserCommand::Back { id } => with_tab(&app_for_ipc, id, |tab| {
                             if let Some(view) = tab.view.as_ref() { let _ = view.evaluate_script("history.back();"); }
                         }),
@@ -326,7 +343,9 @@ pub(super) fn build_view(
         })
         .with_on_page_load_handler(move |event, loaded_url| {
             if let wry::PageLoadEvent::Started = event {
-                let mut app = app_for_page.borrow_mut();
+                let Ok(mut app) = app_for_page.try_borrow_mut() else {
+                    return;
+                };
                 if let Some(tab) = app.tabs.iter_mut().find(|tab| tab.id == id) {
                     tab.loading = true;
                     tab.load_progress = 0.06;
@@ -343,7 +362,9 @@ pub(super) fn build_view(
                 return;
             }
             if let wry::PageLoadEvent::Finished = event {
-                let mut app = app_for_page.borrow_mut();
+                let Ok(mut app) = app_for_page.try_borrow_mut() else {
+                    return;
+                };
                 let mut https_action = 0_u8;
                 if app.https_check_stage > 0 && loaded_url.starts_with("https://") {
                     eprintln!("HTTPS_LOAD url={loaded_url}");
@@ -519,7 +540,9 @@ pub(super) fn build_view(
     native.connect_estimated_load_progress_notify(move |webview| {
         let progress = webview.estimated_load_progress();
         let changed = {
-            let mut app = app_for_progress.borrow_mut();
+            let Ok(mut app) = app_for_progress.try_borrow_mut() else {
+                return;
+            };
             if let Some(tab) = app.tabs.iter_mut().find(|tab| tab.id == id) {
                 if tab.loading && (tab.load_progress - progress).abs() >= 0.01 {
                     tab.load_progress = progress;
