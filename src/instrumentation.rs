@@ -53,13 +53,10 @@ pub(super) fn start_ten_tab_benchmark(
             .map(|index| format!("workload-{index:02}.html"))
             .collect::<Vec<_>>();
         let first_url = fixture_url(&fixtures[0]);
-        let first_view = {
-            let app = browser.borrow();
+        let first_view = read_then_release(&browser, |app| {
             app.active_id
-                .and_then(|id| app.tabs.iter().find(|tab| tab.id == id))
-                .and_then(|tab| tab.view.as_ref())
-                .map(|view| view.webview().clone())
-        };
+                .and_then(|id| native_view_for_tab(&browser, id))
+        });
         if let Some(view) = first_view {
             let _ = view.load_uri(&first_url);
         }
